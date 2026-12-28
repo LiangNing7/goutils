@@ -45,3 +45,18 @@ Invar `e308659a7fd2e1a224a30e9c3479d8e22145dec6`（Go 1.27.1）在 `packs/go/cmd
 `app.WithDefaultHealthCheckFunc` 在包内引用 options，Go 按整个包编译，因此即使未启用默认健康检查，最小 CLI 仍需编译 options 中的日志、指标、数据库和消息客户端相关实现。新建轻量入口或迁移默认健康服务需要单独的行为基线。本轮保持生产文件和根模块不变，既有公开类型不变。导入 SDK、模块图中出现 SDK、实际连接外部系统是三个独立观测项。
 
 测试额外需要可写临时目录、fsnotify、回环端口和本地内存 SQLite。app、options、errorsx、log 的这批回归无需运行数据库、OTLP 后端或集群。log 的 gorm_params_test.go 单独引入 glebarez/sqlite，多个包的测试使用 testify。根 CI 的 readonly 构建、vet、全仓测试和 CGO race 仍按原流程运行，局部分包结果不能代替它们。
+
+## Go 1.24.0 独立消费者实测
+
+Linux amd64，GOWORK=off，无 replace，间接版本见 [go.mod](../examples/echo/go.mod)。在 examples/echo 下分别执行以下命令。
+
+```sh
+export GOWORK=off
+go list -deps ./cmd/echo-service
+go list -deps ./cmd/echo-once
+go mod graph | grep '^github.com/LiangNing7/goutils@v1.3.0 '
+```
+
+服务 717 个包、单次命令 716 个包（含标准库和自身）。去掉本模块的包后两者与库内 `go list -deps ./pkg/app` 的 715 个包完全一致。两者都编译了 goutils 的 app、log、db、options、util/strings、util/version、version，以及 52 个 k8s.io 下的包。其中 client-go 只用 util/homedir，component-base 引入 CLI、日志和指标，apimachinery 包括 meta/v1、runtime、resource。两个入口都没有 controlplane、产品、k8s.io/apiserver、k8s.io/kubernetes、controller-runtime 或 go.etcd.io 下的包。模块图中仍有 goutils 到 etcd/client/v3 v3.6.0 及上述五个 Kubernetes 模块的边。
+
+库根 `go list -deps ./pkg/log` 返回 214 个包，追加 `-test` 后为 266 个，新增项包括 glebarez/sqlite 和 modernc.org 的 SQLite 依赖。测试依赖不计入普通入口的编译要求。
