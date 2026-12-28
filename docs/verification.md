@@ -117,3 +117,30 @@ A2 echo-once --fail exit=1 reason='task failed'
 ```
 
 **结果**　三轮 A1、A2 均通过。参数覆盖顺序、非法配置、启动端口冲突、命令执行次数和退出码一致。R1 可引用上述三组同请求输出。测试涉及临时配置和回环 HTTP，无持久数据，存储读回及备份恢复不适用。候选与发布版是相同的库生产实现，结论限于同版重建、恢复依赖来源和配置恢复，未进行程序跨版降级。
+
+## 下游复核
+
+- S3 的 Invar go/cmd-app 1.1.0 在 Go 1.27.1（消费者声明 1.24.0）重放了本参考服务，并独立生成两个程序。已核对 A-ref、A-build 和 A-work 的输出。发布版使用 GOWORK=off，候选工作区仅含消费者及 `1772f7476b080ce9ffbaae2d43e47580ba925149` 的归档。各自的 A1、A2 均通过。S3 的两个二进制在两次构建间逐项比较依赖记录，只有 goutils 的 v1.3.0 与本地 (devel) 来源不同。相关的 Kubernetes、Cobra、pflag、Viper 版本与这里一致。无需修复基础库。
+- S2 框架和样例 `aeff7082708f053c68b897a39c86c79c2e796479`、`4da26374cb77337ae3e613df23f42c7eeb8fb7c1` 均未引入 goutils。其 Kubernetes v0.37.0 和 controller-runtime v0.25.1 没有与样例 A 在同一构建中选版，因此不对该混合组合给出兼容结论。
+- 此处未做 Nora、KAI、Nexorax 全仓构建或集群集成，未运行 KAI 旧线、组织新路径或发布检查。受共享主机资源约束，保留全量 build、vet、test 及 race 给独立 CI。本轮没有修改产品、基础库生产代码或远端。
+
+## Invar 规则与触发
+
+采用 v0.1.0 标签 `11d6bd2677c16a53a07ba94bb3a3515ff7b3f53e` 的本地构建（Go 1.27.1），库的 Go 命令仍选 go1.24.0。初次加载整仓曾因换页中止。资源恢复后在同一独占锁和实测内存上限内验证，未运行全量测试或 race。
+
+- `invar guard --pre-write pkg/app/app.go` 通过。以 app、options、errorsx、log、version、db、util/controller、util/retry、validation 为输入的 fast 检查共 9 个单元，0 错误，0 警告。
+- 反例使用复制了 .invar 的临时模块。用本地空模块提供 github.com/norastack/controlplane，在 pkg/app/app.go 第二行加入对它的空白导入，执行 `invar check --profile fast --scope full`。预期拒绝，实测 `FOUNDATION-NO-UPSTREAM-APP` 精确指向 pkg/app/app.go:2:8。临时 replace 随副本清理。
+- 库根 `invar verify --profile task --scope full --base v1.3.0` 退出 0。PUBLIC-CONSUMER 构建独立消费者并运行本地候选的黑盒检查，APP-COMPATIBILITY 覆盖 app、options、errorsx、log 和 version。以下为本次任务输出。
+
+```text
+Invar [PASS] profile=task scope=full (14236ms)
+
+Verifications:
+  - [PASS] feature:PUBLIC-CONSUMER:task [PUBLIC-CONSUMER] (4272ms)
+  - [PASS] feature:APP-COMPATIBILITY:task [APP-COMPATIBILITY] (3938ms)
+
+Summary: units=55 errors=0 warnings=0 baselined=0 evidence=sha256:2c6e0607d8372ba9b811e00b7ec8eee5dcc2e5ea0ff61cb10df9fea791268387
+Architecture holds.
+```
+
+单独执行 `echo-once --version`、`--version=raw`、缺失或语法损坏的配置文件、未知参数和非布尔 fail 的补充探针因共享锁超时及内存压力未运行。入口文档对这些分支的说明依据源码。可在空目录向编译好的 echo-once 传入 `--config missing.yaml` 或含 `fail: [` 的 YAML 检查宽松读取。上面的 A2 实测文件内容为合法 YAML，错误来自 listen 值。整仓独立 fast 运行因换页中止，完整 task 已包含相同的架构规则。
