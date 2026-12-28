@@ -1,0 +1,15 @@
+apiVersion: invar.dev/v1alpha1
+kind: Config
+metadata: {project: goutils}
+spec:
+  drivers:
+    - {language: go, include: ["./..."]}
+  profiles:
+    fast:
+      phase: completion
+      analyzers: ["arch.*"]
+    task:
+      phase: completion
+      timeout: 5m
+      analyzers: ["@fast"]
+      verifiers: [feature.affected-fast]

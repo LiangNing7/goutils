@@ -1,0 +1,17 @@
+apiVersion: invar.dev/v1alpha1
+kind: FeatureMap
+metadata: {name: goutils-compatibility}
+spec:
+  features:
+    - id: PUBLIC-CONSUMER
+      title: Run the independent echo consumer against this checkout
+      owners: ["pkg/**/*.go", "go.mod", "go.sum", "examples/echo/**", ".invar/**"]
+      verifiers:
+        - profile: task
+          command: ["bash", "examples/echo/verify.sh", "local"]
+    - id: APP-COMPATIBILITY
+      title: Check existing application and option APIs
+      owners: ["pkg/{app,options,errorsx,log,version}/**", "go.mod", "go.sum"]
+      verifiers:
+        - profile: task
+          command: ["go", "test", "-count=1", "./pkg/app", "./pkg/options", "./pkg/errorsx", "./pkg/log", "./pkg/version"]
