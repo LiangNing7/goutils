@@ -43,4 +43,3 @@ func (a *App) RunContext(ctx context.Context) int
 - 日志用 `log.Infow(msg, kv...)`、`log.Errorw(err, msg, kv...)`，可选 `app.WithLoggerContextExtractor(map[string]func(context.Context) string)` 和 `log.W(ctx)`。默认 info、console、stdout。app 从 log.disable-caller、disable-stacktrace、level、format、output-paths 读取设置，不自动注册业务日志选项，也不读取 log.enable-color。app 已初始化日志。
 - 错误用 `errorsx.New(code, reason, format, args...)`、`WithCause`、`FromError`、`Is/As/Unwrap`。接收 With 系列返回的副本。ErrorX.Error 不展开 cause，需要面向 CLI 展示的原因应显式包含在消息中。API 状态映射归框架。
 - `options.NewLogsOptions()`、`NewMetricsOptions()` 可输出 Kubernetes 原生配置。由框架核对 component-base 版本与默认值、处理 feature gates、日志冲突、指标注册、组件校验和应用配置。goutils 的 log.*、LogsOptions 的 logs.* 与 log.flush-frequency 以及 cli.Run 的日志参数分开处理。鉴权策略、存储、注册和管理器生命周期留在上层。
-

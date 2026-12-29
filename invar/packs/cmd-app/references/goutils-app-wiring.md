@@ -37,4 +37,3 @@ func (a *App) RunContext(ctx context.Context) int
 2. **oneshot-command** 也用 WithOptions、WithDefaultValidArgs、WithSilence，改用 `app.WithRunFunc(func() error { return task(opts) })`。回调执行一次后返回，失败用 `%w` 保留原因。无需监听、后台循环或自行调用 os.Exit。需要取消时可直接选 context 回调。
 
 样例 A 约定：echo-service 默认或显式监听 127.0.0.1:0，stdout 输出 `LISTEN 127.0.0.1:<实际端口>`，GET /healthz 得 200 和 ok，SIGTERM 后返回 0 并释放端口。listen 值 bad 须报错且不监听。echo-once 正常 stdout 一行 `once`，--fail 失败含 `task failed`。
-
