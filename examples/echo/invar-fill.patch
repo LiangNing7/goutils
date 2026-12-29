@@ -1,46 +1,29 @@
---- internal/once/server.go
-+++ internal/once/server.go
-@@ -1,14 +1,21 @@
- package once
- 
--import "io"
-+import (
-+	"errors"
-+	"fmt"
-+	"io"
-+)
- 
- const Name = "echo-once"
- 
- // Config holds validated command inputs.
--type Config struct{}
-+type Config struct{ Fail bool }
- 
- // Execute performs one task and returns its outcome to the entry point.
- func (cfg *Config) Execute(out io.Writer) error {
--	// SLOT: write the result and propagate any failure.
--	return nil
-+	if cfg.Fail {
-+		return errors.New("task failed")
+base-sha256 00bcbec76767639f2876b1dd6bb74365ecb2a7790aebe97de0dbec8b04f19aad cmd/echo-once/app/options/options.go
+--- cmd/echo-once/app/options/options.go
++++ cmd/echo-once/app/options/options.go
+@@ -15 +15 @@
+-	// Add command-specific fields here.
++	Fail bool `mapstructure:"fail"`
+@@ -21,0 +22 @@
++	fs.BoolVar(&o.Fail, "fail", false, "return a task error")
+@@ -42,0 +44 @@
++		Fail: o.Fail,
+base-sha256 06c441a0b2009d19fd652728dfd67f7f8adca9d6ea20690104822711010565cb cmd/echo-service/app/options/options.go
+--- cmd/echo-service/app/options/options.go
++++ cmd/echo-service/app/options/options.go
+@@ -6,0 +7 @@
++	"net"
+@@ -50,0 +52,3 @@
++	if host, _, _ := net.SplitHostPort(o.BindAddress); host != "127.0.0.1" {
++		return errors.New("listen: use the loopback interface")
 +	}
-+	_, err := fmt.Fprintln(out, "once")
-+	return err
- }
+base-sha256 644770551f379dbec7478c58de756b9a2c9dff764a17bfdb6448693e88429ba7 internal/echo/server.go
 --- internal/echo/server.go
 +++ internal/echo/server.go
-@@ -5,6 +5,8 @@
- 	"context"
- 	"errors"
- 	"fmt"
+@@ -7,0 +8,2 @@
 +	"net"
 +	"net/http"
- 	"sync"
- 	"time"
- )
-@@ -123,8 +125,33 @@
- 	if err := ctx.Err(); err != nil {
- 		return err
- 	}
+@@ -126,2 +128,27 @@
 -	<-ctx.Done()
 -	return nil
 +	ln, err := net.Listen("tcp", s.inputs.bindAddress)
@@ -70,47 +53,24 @@
 +		return errors.Join(err, serveErr)
 +	}
 +	return err
- }
- 
- // Close releases acquired resources in reverse (LIFO) order and is safe to call multiple times,
---- cmd/echo-once/app/options/options.go
-+++ cmd/echo-once/app/options/options.go
-@@ -12,13 +12,14 @@
- // ServerOptions combines capability inputs for echo-once without acquiring runtime resources.
- // SLOT(SLOT-SERVER-OPTIONS): Compose capability groups and validate cross-group rules.
- type ServerOptions struct {
--	// Add command-specific fields here.
-+	Fail bool `mapstructure:"fail"`
- }
- 
- var _ app.FlagSetOptions = (*ServerOptions)(nil)
- 
- // AddFlags registers the keys decoded by the application framework.
- func (o *ServerOptions) AddFlags(fs *pflag.FlagSet) {
-+	fs.BoolVar(&o.Fail, "fail", false, "return a task error")
- }
- 
- // NewServerOptions initializes default option values before flag/config decoding.
-@@ -40,5 +41,6 @@
- // Config maps validated options into the internal once.Config.
- func (o *ServerOptions) Config() *once.Config {
- 	return &once.Config{
-+		Fail: o.Fail,
- 	}
- }
---- cmd/echo-service/app/options/options.go
-+++ cmd/echo-service/app/options/options.go
-@@ -5,4 +5,5 @@
- 	"errors"
- 	"fmt"
-+	"net"
- 	"time"
- 
-@@ -49,4 +50,7 @@
- 	}
- 
-+	if host, _, _ := net.SplitHostPort(o.BindAddress); host != "127.0.0.1" {
-+		return errors.New("listen: use the loopback interface")
+base-sha256 d506fe39895b2e9b5a9d056845c38f25adcb18eb7f0991e153a69b5860b83f0f internal/once/server.go
+--- internal/once/server.go
++++ internal/once/server.go
+@@ -3 +3,5 @@
+-import "io"
++import (
++	"errors"
++	"fmt"
++	"io"
++)
+@@ -8 +12 @@
+-type Config struct{}
++type Config struct{ Fail bool }
+@@ -12,2 +16,5 @@
+-	// SLOT: write the result and propagate any failure.
+-	return nil
++	if cfg.Fail {
++		return errors.New("task failed")
 +	}
- 	if o.ShutdownTimeout <= 0 {
- 		return errors.New("shutdownTimeout must be positive")
++	_, err := fmt.Fprintln(out, "once")
++	return err
