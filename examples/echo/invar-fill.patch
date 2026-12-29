@@ -1,0 +1,120 @@
+--- internal/once/server.go
++++ internal/once/server.go
+@@ -1,14 +1,21 @@
+ package once
+ 
+-import "io"
++import (
++	"errors"
++	"fmt"
++	"io"
++)
+ 
+ const Name = "echo-once"
+ 
+ // Config holds validated command inputs.
+-type Config struct{}
++type Config struct{ Fail bool }
+ 
+ // Execute performs one task and returns its outcome to the entry point.
+ func (cfg *Config) Execute(out io.Writer) error {
+-	// SLOT: write the result and propagate any failure.
+-	return nil
++	if cfg.Fail {
++		return errors.New("task failed")
++	}
++	_, err := fmt.Fprintln(out, "once")
++	return err
+ }
+--- internal/echo/server.go
++++ internal/echo/server.go
+@@ -5,6 +5,8 @@
+ 	"context"
+ 	"errors"
+ 	"fmt"
++	"net"
++	"net/http"
+ 	"sync"
+ 	"time"
+ )
+@@ -123,8 +125,33 @@
+ 	if err := ctx.Err(); err != nil {
+ 		return err
+ 	}
+-	<-ctx.Done()
+-	return nil
++	ln, err := net.Listen("tcp", s.inputs.bindAddress)
++	if err != nil {
++		return fmt.Errorf("listen: %w", err)
++	}
++	mux := http.NewServeMux()
++	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
++		_, _ = w.Write([]byte("ok"))
++	})
++	httpd := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
++	done := make(chan error, 1)
++	go func() { done <- httpd.Serve(ln) }()
++	fmt.Println("LISTEN", ln.Addr())
++	select {
++	case err := <-done:
++		return err
++	case <-ctx.Done():
++	}
++	stop, cancel := context.WithTimeout(context.Background(), s.inputs.shutdownTimeout)
++	defer cancel()
++	err = httpd.Shutdown(stop)
++	if err != nil {
++		err = errors.Join(err, httpd.Close())
++	}
++	if serveErr := <-done; !errors.Is(serveErr, http.ErrServerClosed) {
++		return errors.Join(err, serveErr)
++	}
++	return err
+ }
+ 
+ // Close releases acquired resources in reverse (LIFO) order and is safe to call multiple times,
+--- cmd/echo-once/app/options/options.go
++++ cmd/echo-once/app/options/options.go
+@@ -12,13 +12,14 @@
+ // ServerOptions combines capability inputs for echo-once without acquiring runtime resources.
+ // SLOT(SLOT-SERVER-OPTIONS): Compose capability groups and validate cross-group rules.
+ type ServerOptions struct {
+-	// Add command-specific fields here.
++	Fail bool `mapstructure:"fail"`
+ }
+ 
+ var _ app.FlagSetOptions = (*ServerOptions)(nil)
+ 
+ // AddFlags registers the keys decoded by the application framework.
+ func (o *ServerOptions) AddFlags(fs *pflag.FlagSet) {
++	fs.BoolVar(&o.Fail, "fail", false, "return a task error")
+ }
+ 
+ // NewServerOptions initializes default option values before flag/config decoding.
+@@ -40,5 +41,6 @@
+ // Config maps validated options into the internal once.Config.
+ func (o *ServerOptions) Config() *once.Config {
+ 	return &once.Config{
++		Fail: o.Fail,
+ 	}
+ }
+--- cmd/echo-service/app/options/options.go
++++ cmd/echo-service/app/options/options.go
+@@ -4,6 +4,7 @@
+ import (
+ 	"errors"
+ 	"fmt"
++	"net"
+ 	"time"
+ 
+ 	"github.com/spf13/pflag"
+@@ -47,6 +48,9 @@
+ 	if err := genericoptions.ValidateAddress(o.BindAddress); err != nil {
+ 		return fmt.Errorf("listen: %w", err)
+ 	}
++	if host, _, _ := net.SplitHostPort(o.BindAddress); host != "127.0.0.1" {
++		return errors.New("listen: use the loopback interface")
++	}
+ 	if o.ShutdownTimeout <= 0 {
+ 		return errors.New("shutdownTimeout must be positive")
+ 	}
