@@ -100,21 +100,17 @@
  }
 --- cmd/echo-service/app/options/options.go
 +++ cmd/echo-service/app/options/options.go
-@@ -4,6 +4,7 @@
- import (
+@@ -5,4 +5,5 @@
  	"errors"
  	"fmt"
 +	"net"
  	"time"
  
- 	"github.com/spf13/pflag"
-@@ -47,6 +48,9 @@
- 	if err := genericoptions.ValidateAddress(o.BindAddress); err != nil {
- 		return fmt.Errorf("listen: %w", err)
+@@ -49,4 +50,7 @@
  	}
+ 
 +	if host, _, _ := net.SplitHostPort(o.BindAddress); host != "127.0.0.1" {
 +		return errors.New("listen: use the loopback interface")
 +	}
  	if o.ShutdownTimeout <= 0 {
  		return errors.New("shutdownTimeout must be positive")
- 	}
