@@ -1,0 +1,20 @@
+apiVersion: invar.dev/v1alpha1
+kind: ConventionCard
+metadata:
+  name: goutils/app
+  title: Compose resource-free options, propagate callback errors and finish cleanup before App.Run exits.
+  language: go
+  summary: Compose resource-free options, propagate callback errors and finish cleanup before App.Run exits.
+spec:
+  triggers:
+    imports:
+    - github.com/LiangNing7/goutils/pkg/app
+  playbooks:
+  - id: app
+    title: Compose resource-free options, propagate callback errors and finish cleanup before App.Run exits.
+    whenToRead: Before editing registration, configuration or shutdown
+    file: playbooks/app.md
+  rules:
+  - id: GOUTILS-01
+    level: recommended
+    summary: Compose resource-free options, propagate callback errors and finish cleanup before App.Run exits.

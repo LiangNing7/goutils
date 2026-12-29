@@ -1,0 +1,84 @@
+{{- if eq .variant "oneshot-command" -}}
+package {{ .service_lower }}
+
+import (
+	"io"
+	"testing"
+)
+
+func TestExecute(t *testing.T) {
+	if err := (&Config{}).Execute(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+}
+{{ else -}}
+package {{ .service_lower }}_test
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+	"time"
+
+	"{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
+)
+
+func TestTwoPhaseAssemblyLIFORollbackAndIdempotentClose(t *testing.T) {
+	ctx := context.Background()
+	cfg := &{{ .service_lower }}.Config{
+		BindAddress:     "127.0.0.1:9090",
+		ShutdownTimeout: 5 * time.Second,
+	}
+
+	// 1. Late resource failure MUST unwind already-opened state in LIFO order
+	stateClosed := false
+	_, err := {{ .service_lower }}.NewServerWithDeps(ctx, cfg, {{ .service_lower }}.ComponentDeps{
+		OpenState: func() (func() error, error) {
+			return func() error {
+				stateClosed = true
+				return nil
+			}, nil
+		},
+		InitHost: func() (func() error, error) {
+			return nil, errors.New("host init boom")
+		},
+	})
+	if err == nil {
+		t.Fatal("expected error when InitHost fails")
+	}
+	if !stateClosed {
+		t.Fatal("expected OpenState resource to be closed when subsequent InitHost failed")
+	}
+
+	// 2. Successful construction transfers ownership; Close() unwinds LIFO (host BEFORE state) once
+	var order []string
+	srv, err := {{ .service_lower }}.NewServerWithDeps(ctx, cfg, {{ .service_lower }}.ComponentDeps{
+		OpenState: func() (func() error, error) {
+			return func() error {
+				order = append(order, "state")
+				return nil
+			}, nil
+		},
+		InitHost: func() (func() error, error) {
+			return func() error {
+				order = append(order, "host")
+				return nil
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewServerWithDeps failed: %v", err)
+	}
+	if err := srv.Close(); err != nil {
+		t.Fatalf("first Close failed: %v", err)
+	}
+	if err := srv.Close(); err != nil {
+		t.Fatalf("second idempotent Close failed: %v", err)
+	}
+	wantOrder := []string{"host", "state"}
+	if !reflect.DeepEqual(order, wantOrder) {
+		t.Fatalf("expected LIFO shutdown order %v, got %v", wantOrder, order)
+	}
+}
+{{ end -}}

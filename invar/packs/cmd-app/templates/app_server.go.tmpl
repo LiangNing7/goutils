@@ -1,0 +1,52 @@
+// Package app wires CLI flags/options to the internal {{ .service_lower }} runtime.
+package app
+
+import (
+{{- if eq .variant "daemon-two-phase" }}
+	"context"
+{{- end }}
+	"fmt"
+{{- if eq .variant "oneshot-command" }}
+	"os"
+{{- end }}
+
+	app "github.com/LiangNing7/goutils/pkg/app"
+
+	"{{ .modulePath }}/{{ .cmdRoot }}/{{ .binary }}/app/options"
+	"{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
+)
+
+const commandDesc = "Run the {{ .binary }} application."
+
+// NewApp delegates validation, logging and process exit to the application framework.
+func NewApp() *app.App {
+	opts := options.NewServerOptions()
+	return app.NewApp({{ .service_lower }}.Name, commandDesc,
+		app.WithOptions(opts), app.WithDefaultValidArgs(), app.WithSilence(),
+{{- if eq .variant "oneshot-command" }}
+		app.WithRunFunc(func() error {
+			if err := opts.Config().Execute(os.Stdout); err != nil {
+				return fmt.Errorf("execute {{ .service_lower }}: %w", err)
+			}
+			return nil
+		}))
+{{- else }}
+		app.WithRunFuncWithContext(run(opts)))
+{{- end }}
+}
+
+{{ if eq .variant "daemon-two-phase" }}
+func run(opts *options.ServerOptions) func(ctx context.Context) error {
+	return func(ctx context.Context) error {
+		cfg := opts.Config()
+		server, err := cfg.NewServer(ctx)
+		if err != nil {
+			return fmt.Errorf("create {{ .service_lower }} server: %w", err)
+		}
+		if err := server.Run(ctx); err != nil {
+			return fmt.Errorf("run {{ .service_lower }} server: %w", err)
+		}
+		return nil
+	}
+}
+{{ end -}}

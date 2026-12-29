@@ -1,0 +1,11 @@
+package main
+
+import (
+	_ "go.uber.org/automaxprocs"
+
+	"{{ .modulePath }}/{{ .cmdRoot }}/{{ .binary }}/app"
+)
+
+func main() {
+	app.NewApp().Run()
+}
