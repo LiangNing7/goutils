@@ -2,7 +2,7 @@ apiVersion: invar.dev/v1alpha1
 kind: PatternPack
 metadata:
   name: goutils/cmd-app
-  version: 1.0.1
+  version: 1.1.0
   summary: Application service or one-shot command using goutils v1.3.0
   languages:
   - go
@@ -38,8 +38,7 @@ spec:
         unwind guard) + ordered Close.
     - condition: Single-shot probe, inventory, or migration CLI command
       variant: oneshot-command
-      notes: Executes once via Run(ctx), emits output to injected writer, and returns without blocking on
-        signal context.
+      notes: Calls Config.Execute once with the output writer and propagates the returned error.
   references:
   - id: goutils-app-wiring
     title: Application lifecycle, parameter order and compatibility
@@ -53,23 +52,28 @@ spec:
       summary: Daemon entrypoint + two-phase internal Server with named-return LIFO cleanup unwind and idempotent
         Close
     - name: oneshot-command
-      summary: Single-run CLI entrypoint + internal Runner that executes once and exits cleanly
+      summary: Single-run CLI entrypoint calling Config.Execute once
     params:
       binary:
         type: string
+        pattern: "[A-Za-z0-9][A-Za-z0-9_.-]*"
         required: true
       service:
-        type: string
+        type: go_package
+        pattern: "[A-Za-z][A-Za-z0-9_-]*"
         required: true
       cmdRoot:
-        type: path
+        type: go_import
         default: cmd
       internalRoot:
-        type: path
+        type: go_import
         default: internal
       modulePath:
-        type: string
+        type: go_import
         required: true
+    requiredContent:
+      "${internalRoot}/${service_lower}/server.go": 'const Name = "${binary}"'
+      "${cmdRoot}/${binary}/app/server.go": '"${modulePath}/${internalRoot}/${service_lower}"'
     outputs:
     - template: templates/main.go.tmpl
       to: ${cmdRoot}/${binary}/main.go
@@ -102,9 +106,13 @@ spec:
       symbols:
       - Config
       - Server.Run
-      - Config.Execute
-      instruction: Implement Server.Run with bounded cleanup, or Config.Execute for a goutils one-shot. Add
-        owned resources to the LIFO stack.
+      onlyVariants: [daemon-two-phase]
+      instruction: Implement Server.Run with bounded cleanup. Add owned resources to the LIFO stack.
+    - id: SLOT-COMMAND
+      path: ${internalRoot}/${service_lower}/server.go
+      symbols: [Config, Config.Execute]
+      onlyVariants: [oneshot-command]
+      instruction: Perform one task, write its result to the provided writer and return errors.
     protectedPlumbing:
       paths:
       - ${cmdRoot}/${binary}/main.go

@@ -7,6 +7,7 @@ spec:
   requires:
     capabilities:
     - module-selection
+    - parameter-validation
     - protected-paths
   compatibility:
     moduleVersions:

@@ -98,7 +98,9 @@ func newServer(ctx context.Context, inputs assemblyInputs, deps ComponentDeps) (
 			return // Atomic ownership transfer to *Server
 		}
 		for i := len(cleanups) - 1; i >= 0; i-- {
-			_ = cleanups[i]()
+			if closeErr := cleanups[i](); closeErr != nil {
+				err = errors.Join(err, fmt.Errorf("rollback: %w", closeErr))
+			}
 		}
 	}()
 
@@ -112,6 +114,9 @@ func newServer(ctx context.Context, inputs assemblyInputs, deps ComponentDeps) (
 		}
 	}
 
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if deps.InitHost != nil {
 		closeHost, hostErr := deps.InitHost()
 		if hostErr != nil {
@@ -139,12 +144,8 @@ func (s *Server) Run(ctx context.Context) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-{{- if eq .variant "oneshot-command" }}
-	return nil
-{{- else }}
 	<-ctx.Done()
 	return nil
-{{- end }}
 }
 
 // Close releases acquired resources in reverse (LIFO) order and is safe to call multiple times,

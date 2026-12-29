@@ -13,7 +13,7 @@ import (
 	app "github.com/LiangNing7/goutils/pkg/app"
 
 	"{{ .modulePath }}/{{ .cmdRoot }}/{{ .binary }}/app/options"
-	"{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
+	servicepkg "{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
 )
 
 const commandDesc = "Run the {{ .binary }} application."
@@ -21,7 +21,7 @@ const commandDesc = "Run the {{ .binary }} application."
 // NewApp delegates validation, logging and process exit to the application framework.
 func NewApp() *app.App {
 	opts := options.NewServerOptions()
-	return app.NewApp({{ .service_lower }}.Name, commandDesc,
+	return app.NewApp(servicepkg.Name, commandDesc,
 		app.WithOptions(opts), app.WithDefaultValidArgs(), app.WithSilence(),
 {{- if eq .variant "oneshot-command" }}
 		app.WithRunFunc(func() error {

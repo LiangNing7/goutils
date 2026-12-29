@@ -1,4 +1,4 @@
-base-sha256 00bcbec76767639f2876b1dd6bb74365ecb2a7790aebe97de0dbec8b04f19aad cmd/echo-once/app/options/options.go
+base-sha256 04f04b2f575f9e21abb775986a3df1edae26266fb3af44e969d3144cefccbca8 cmd/echo-once/app/options/options.go
 --- cmd/echo-once/app/options/options.go
 +++ cmd/echo-once/app/options/options.go
 @@ -15 +15 @@
@@ -8,7 +8,7 @@ base-sha256 00bcbec76767639f2876b1dd6bb74365ecb2a7790aebe97de0dbec8b04f19aad cmd
 +	fs.BoolVar(&o.Fail, "fail", false, "return a task error")
 @@ -42,0 +44 @@
 +		Fail: o.Fail,
-base-sha256 06c441a0b2009d19fd652728dfd67f7f8adca9d6ea20690104822711010565cb cmd/echo-service/app/options/options.go
+base-sha256 6eee08471c6da7bd54dc291051a767163febe8b24d98deed80776a52a0f91623 cmd/echo-service/app/options/options.go
 --- cmd/echo-service/app/options/options.go
 +++ cmd/echo-service/app/options/options.go
 @@ -6,0 +7 @@
@@ -17,13 +17,13 @@ base-sha256 06c441a0b2009d19fd652728dfd67f7f8adca9d6ea20690104822711010565cb cmd
 +	if host, _, _ := net.SplitHostPort(o.BindAddress); host != "127.0.0.1" {
 +		return errors.New("listen: use the loopback interface")
 +	}
-base-sha256 644770551f379dbec7478c58de756b9a2c9dff764a17bfdb6448693e88429ba7 internal/echo/server.go
+base-sha256 71806d9c81bcf46d86f8d48aa9e7ae0c03415856bc478414f16a9ceac48f42e9 internal/echo/server.go
 --- internal/echo/server.go
 +++ internal/echo/server.go
 @@ -7,0 +8,2 @@
 +	"net"
 +	"net/http"
-@@ -126,2 +128,27 @@
+@@ -131,2 +133,27 @@
 -	<-ctx.Done()
 -	return nil
 +	ln, err := net.Listen("tcp", s.inputs.bindAddress)

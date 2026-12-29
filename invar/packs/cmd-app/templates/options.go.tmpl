@@ -15,7 +15,7 @@ import (
 	genericoptions "github.com/LiangNing7/goutils/pkg/options"
 {{- end }}
 
-	"{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
+	servicepkg "{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
 )
 
 // ServerOptions combines capability inputs for {{ .binary }} without acquiring runtime resources.
@@ -70,8 +70,8 @@ func (o *ServerOptions) Validate() error {
 }
 
 // Config maps validated options into the internal {{ .service_lower }}.Config.
-func (o *ServerOptions) Config() *{{ .service_lower }}.Config {
-	return &{{ .service_lower }}.Config{
+func (o *ServerOptions) Config() *servicepkg.Config {
+	return &servicepkg.Config{
 {{- if not $once }}
 		BindAddress:     o.BindAddress,
 		ShutdownTimeout: o.ShutdownTimeout,

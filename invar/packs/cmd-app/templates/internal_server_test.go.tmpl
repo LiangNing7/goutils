@@ -21,24 +21,25 @@ import (
 	"testing"
 	"time"
 
-	"{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
+	servicepkg "{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
 )
 
 func TestTwoPhaseAssemblyLIFORollbackAndIdempotentClose(t *testing.T) {
 	ctx := context.Background()
-	cfg := &{{ .service_lower }}.Config{
+	cfg := &servicepkg.Config{
 		BindAddress:     "127.0.0.1:9090",
 		ShutdownTimeout: 5 * time.Second,
 	}
 
 	// 1. Late resource failure MUST unwind already-opened state in LIFO order
 	initErr := errors.New("host init boom")
+	closeErr := errors.New("rollback failed")
 	stateClosed := false
-	_, err := {{ .service_lower }}.NewServerWithDeps(ctx, cfg, {{ .service_lower }}.ComponentDeps{
+	_, err := servicepkg.NewServerWithDeps(ctx, cfg, servicepkg.ComponentDeps{
 		OpenState: func() (func() error, error) {
 			return func() error {
 				stateClosed = true
-				return nil
+				return closeErr
 			}, nil
 		},
 		InitHost: func() (func() error, error) {
@@ -48,13 +49,34 @@ func TestTwoPhaseAssemblyLIFORollbackAndIdempotentClose(t *testing.T) {
 	if !errors.Is(err, initErr) {
 		t.Fatalf("missing InitHost cause: %v", err)
 	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("missing rollback cause: %v", err)
+	}
 	if !stateClosed {
 		t.Fatal("expected OpenState resource to be closed when subsequent InitHost failed")
 	}
 
+	// Cancellation between acquisitions must roll back the first resource.
+	interrupted, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stateClosed = false
+	_, err = servicepkg.NewServerWithDeps(interrupted, cfg, servicepkg.ComponentDeps{
+		OpenState: func() (func() error, error) {
+			cancel()
+			return func() error { stateClosed = true; return nil }, nil
+		},
+		InitHost: func() (func() error, error) {
+			t.Fatal("acquired a new resource after cancellation")
+			return nil, nil
+		},
+	})
+	if !errors.Is(err, context.Canceled) || !stateClosed {
+		t.Fatalf("cancelled assembly failed to roll back: %v", err)
+	}
+
 	// 2. Successful construction transfers ownership; Close() unwinds LIFO (host BEFORE state) once
 	var order []string
-	srv, err := {{ .service_lower }}.NewServerWithDeps(ctx, cfg, {{ .service_lower }}.ComponentDeps{
+	srv, err := servicepkg.NewServerWithDeps(ctx, cfg, servicepkg.ComponentDeps{
 		OpenState: func() (func() error, error) {
 			return func() error {
 				order = append(order, "state")
