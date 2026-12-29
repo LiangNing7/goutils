@@ -29,7 +29,7 @@
 Invar `e0eb332bc9e3484a16db9671be4330ba4d5a8dcc`，发布模块 v1.3.0，手工参考 `1772f7476b080ce9ffbaae2d43e47580ba925149`。首轮结果保留在 [verification.md](verification.md)。本轮使用 [check.py](../examples/echo/check.py) 和 [只改四个填写文件的补丁](../examples/echo/invar-fill.patch)。补丁每段带原始文件摘要，须先对照生成计划中的 fillSlots 和文件摘要。复测从 Invar 根目录运行其 docs/providers/replay.py 的 app 阶段，参数和环境见该目录 README。
 
 - 第一版 `7059e65d2fbb022cd9e45a013aaf9b7830b57946`。内容摘要 `c0e995a05d441e7c3294f48caefd7fdee2eb801ba13e9fb19d7e4aedd70e6892`。
-- 第二版 `9740017116faecf112cf129bf8e658785ef4108d`。摘要 `05004b1dfc16eaea7056509827fb5e676bc67edfa023a45fc290d674947acdf5`。新增 errors.Is 检查，验证 InitHost 失败原因保留。后续 `06e5273` 仅整理导出指南末尾空行，已另查预览和文件摘要。
+- 第二版 `9740017116faecf112cf129bf8e658785ef4108d`。摘要 `05004b1dfc16eaea7056509827fb5e676bc67edfa023a45fc290d674947acdf5`。新增 errors.Is 检查，验证 InitHost 失败原因保留。后续 `06e52731f0d1a4f4b9af1df111214ad031fbf6b5` 仅整理导出指南末尾空行，另在无锁的独立消费者用 local-app 重跑两种入口及相同断言，退出 0。样例补丁来自 `9de8c5af6e405762c488af321eadf58c519a3e14`。
 - 三次实际运行覆盖第一版断开来源、指定升级和回退。服务均返回 HTTP 200，SIGTERM 退出 0，可重绑。文件、环境、CLI、默认值、非法值和端口占用符合约定。单次命令一次输出 once，失败时输出 task failed 并退出 1。回退恢复原声明、锁和生成测试文件，业务、模块版本和绑定不变。
 - 独立应用选中 Kubernetes v0.33.1。联合消费者按 v0.37.0 运行，生成的 NewApp 通过 RunContext 启动 API 和 Manager。调用方管理 SIGINT 和 log.Sync。注册、状态收敛和关闭通过，未见重复注册问题。混合版本未单独重跑全部 A2 参数组合。
 
