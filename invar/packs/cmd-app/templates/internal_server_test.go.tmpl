@@ -32,6 +32,7 @@ func TestTwoPhaseAssemblyLIFORollbackAndIdempotentClose(t *testing.T) {
 	}
 
 	// 1. Late resource failure MUST unwind already-opened state in LIFO order
+	initErr := errors.New("host init boom")
 	stateClosed := false
 	_, err := {{ .service_lower }}.NewServerWithDeps(ctx, cfg, {{ .service_lower }}.ComponentDeps{
 		OpenState: func() (func() error, error) {
@@ -41,11 +42,11 @@ func TestTwoPhaseAssemblyLIFORollbackAndIdempotentClose(t *testing.T) {
 			}, nil
 		},
 		InitHost: func() (func() error, error) {
-			return nil, errors.New("host init boom")
+			return nil, initErr
 		},
 	})
-	if err == nil {
-		t.Fatal("expected error when InitHost fails")
+	if !errors.Is(err, initErr) {
+		t.Fatalf("missing InitHost cause: %v", err)
 	}
 	if !stateClosed {
 		t.Fatal("expected OpenState resource to be closed when subsequent InitHost failed")

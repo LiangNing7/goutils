@@ -2,7 +2,7 @@ apiVersion: invar.dev/v1alpha1
 kind: PatternPack
 metadata:
   name: goutils/cmd-app
-  version: 1.0.0
+  version: 1.0.1
   summary: Application service or one-shot command using goutils v1.3.0
   languages:
   - go
