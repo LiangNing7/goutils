@@ -1,0 +1,80 @@
+{{- $once := eq .variant "oneshot-command" -}}
+// Package options composes resource-free CLI/config inputs for {{ .binary }}.
+package options
+
+import (
+{{- if not $once }}
+	"errors"
+	"fmt"
+	"time"
+{{- end }}
+
+	"github.com/spf13/pflag"
+	app "github.com/LiangNing7/goutils/pkg/app"
+{{- if not $once }}
+	genericoptions "github.com/LiangNing7/goutils/pkg/options"
+{{- end }}
+
+	servicepkg "{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
+)
+
+// ServerOptions combines capability inputs for {{ .binary }} without acquiring runtime resources.
+// SLOT(SLOT-SERVER-OPTIONS): Compose capability groups and validate cross-group rules.
+type ServerOptions struct {
+{{- if $once }}
+	// Add command-specific fields here.
+{{- else }}
+	// BindAddress is the listen address passed into internal Config.
+	BindAddress string `json:"listen" mapstructure:"listen"`
+	// ShutdownTimeout bounds graceful resource cleanup on exit.
+	ShutdownTimeout time.Duration `json:"shutdownTimeout" mapstructure:"shutdownTimeout"`
+{{- end }}
+}
+
+var _ app.FlagSetOptions = (*ServerOptions)(nil)
+
+// AddFlags registers the keys decoded by the application framework.
+func (o *ServerOptions) AddFlags(fs *pflag.FlagSet) {
+{{- if not $once }}
+	fs.StringVar(&o.BindAddress, "listen", o.BindAddress, "TCP listen address")
+{{- end }}
+}
+
+// NewServerOptions initializes default option values before flag/config decoding.
+func NewServerOptions() *ServerOptions {
+	return &ServerOptions{
+{{- if not $once }}
+		BindAddress:     "127.0.0.1:0",
+		ShutdownTimeout: 15 * time.Second,
+{{- end }}
+	}
+}
+
+// Complete resolves derived inputs without opening network listeners or background goroutines.
+func (o *ServerOptions) Complete() error {
+	return nil
+}
+
+// Validate checks configuration constraints before startup.
+func (o *ServerOptions) Validate() error {
+{{- if not $once }}
+	if err := genericoptions.ValidateAddress(o.BindAddress); err != nil {
+		return fmt.Errorf("listen: %w", err)
+	}
+
+	if o.ShutdownTimeout <= 0 {
+		return errors.New("shutdownTimeout must be positive")
+	}
+{{- end }}
+	return nil
+}
+
+// Config maps validated options into the internal {{ .service_lower }}.Config.
+func (o *ServerOptions) Config() *servicepkg.Config {
+	return &servicepkg.Config{
+{{- if not $once }}
+		BindAddress:     o.BindAddress,
+		ShutdownTimeout: o.ShutdownTimeout,
+{{- end }}
+	}
+}

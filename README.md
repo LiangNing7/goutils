@@ -8,6 +8,8 @@
 
 > **重要说明**：本仓库目前处于「评审与加固」阶段。**多数包没有测试覆盖**，部分包（如 `pkg/distlock`）正在重写。下表的 `稳定性` 列如实标注了每个包的状态，请勿把 `unverified` / `experimental` 的包当作生产可用。详见 [状态与成熟度](#状态与成熟度)。
 
+[v1.3.0 入口约定](docs/compatibility.md) · [依赖与兼容边界](docs/dependencies.md) · [独立服务和命令示例](examples/echo/README.md)
+
 ## 安装
 
 ```bash

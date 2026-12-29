@@ -1,0 +1,23 @@
+apiVersion: invar.dev/v1alpha1
+kind: PackageManifest
+metadata:
+  name: goutils
+spec:
+  module: github.com/LiangNing7/goutils
+  requires:
+    capabilities:
+    - module-selection
+    - parameter-validation
+    - protected-paths
+  compatibility:
+    moduleVersions:
+    - v1.3.0
+    conflicts:
+    - github.com/norastack/goutils
+  exports:
+    packs:
+    - id: goutils/cmd-app
+      path: packs/cmd-app
+    conventions:
+    - id: goutils/app
+      path: conventions/app.yaml

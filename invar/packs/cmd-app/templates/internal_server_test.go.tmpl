@@ -1,0 +1,107 @@
+{{- if eq .variant "oneshot-command" -}}
+package {{ .service_lower }}
+
+import (
+	"io"
+	"testing"
+)
+
+func TestExecute(t *testing.T) {
+	if err := (&Config{}).Execute(io.Discard); err != nil {
+		t.Fatal(err)
+	}
+}
+{{ else -}}
+package {{ .service_lower }}_test
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+	"time"
+
+	servicepkg "{{ .modulePath }}/{{ .internalRoot }}/{{ .service_lower }}"
+)
+
+func TestTwoPhaseAssemblyLIFORollbackAndIdempotentClose(t *testing.T) {
+	ctx := context.Background()
+	cfg := &servicepkg.Config{
+		BindAddress:     "127.0.0.1:9090",
+		ShutdownTimeout: 5 * time.Second,
+	}
+
+	// 1. Late resource failure MUST unwind already-opened state in LIFO order
+	initErr := errors.New("host init boom")
+	closeErr := errors.New("rollback failed")
+	stateClosed := false
+	_, err := servicepkg.NewServerWithDeps(ctx, cfg, servicepkg.ComponentDeps{
+		OpenState: func() (func() error, error) {
+			return func() error {
+				stateClosed = true
+				return closeErr
+			}, nil
+		},
+		InitHost: func() (func() error, error) {
+			return nil, initErr
+		},
+	})
+	if !errors.Is(err, initErr) {
+		t.Fatalf("missing InitHost cause: %v", err)
+	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("missing rollback cause: %v", err)
+	}
+	if !stateClosed {
+		t.Fatal("expected OpenState resource to be closed when subsequent InitHost failed")
+	}
+
+	// Cancellation between acquisitions must roll back the first resource.
+	interrupted, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stateClosed = false
+	_, err = servicepkg.NewServerWithDeps(interrupted, cfg, servicepkg.ComponentDeps{
+		OpenState: func() (func() error, error) {
+			cancel()
+			return func() error { stateClosed = true; return nil }, nil
+		},
+		InitHost: func() (func() error, error) {
+			t.Fatal("acquired a new resource after cancellation")
+			return nil, nil
+		},
+	})
+	if !errors.Is(err, context.Canceled) || !stateClosed {
+		t.Fatalf("cancelled assembly failed to roll back: %v", err)
+	}
+
+	// 2. Successful construction transfers ownership; Close() unwinds LIFO (host BEFORE state) once
+	var order []string
+	srv, err := servicepkg.NewServerWithDeps(ctx, cfg, servicepkg.ComponentDeps{
+		OpenState: func() (func() error, error) {
+			return func() error {
+				order = append(order, "state")
+				return nil
+			}, nil
+		},
+		InitHost: func() (func() error, error) {
+			return func() error {
+				order = append(order, "host")
+				return nil
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatalf("NewServerWithDeps failed: %v", err)
+	}
+	if err := srv.Close(); err != nil {
+		t.Fatalf("first Close failed: %v", err)
+	}
+	if err := srv.Close(); err != nil {
+		t.Fatalf("second idempotent Close failed: %v", err)
+	}
+	wantOrder := []string{"host", "state"}
+	if !reflect.DeepEqual(order, wantOrder) {
+		t.Fatalf("expected LIFO shutdown order %v, got %v", wantOrder, order)
+	}
+}
+{{ end -}}

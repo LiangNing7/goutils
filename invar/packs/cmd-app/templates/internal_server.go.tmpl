@@ -1,0 +1,165 @@
+{{- if eq .variant "oneshot-command" -}}
+package {{ .service_lower }}
+
+import "io"
+
+const Name = "{{ .binary }}"
+
+// Config holds validated command inputs.
+type Config struct{}
+
+// Execute performs one task and returns its outcome to the entry point.
+func (cfg *Config) Execute(out io.Writer) error {
+	// SLOT: write the result and propagate any failure.
+	return nil
+}
+{{ else -}}
+// Package {{ .service_lower }} implements two-phase assembly and lifecycle management for {{ .binary }}.
+package {{ .service_lower }}
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+)
+
+// Name identifies the compiled binary and configuration scope.
+const Name = "{{ .binary }}"
+
+// Config holds validated inputs required to construct Server.
+type Config struct {
+	// BindAddress is the listener address for the service.
+	BindAddress string
+	// ShutdownTimeout bounds graceful shutdown cleanup.
+	ShutdownTimeout time.Duration
+}
+
+// assemblyInputs is the package-private completed state produced by the resource-free phase.
+type assemblyInputs struct {
+	bindAddress     string
+	shutdownTimeout time.Duration
+}
+
+// ComponentDeps allows deterministic injection of closable resources in tests.
+type ComponentDeps struct {
+	OpenState func() (func() error, error)
+	InitHost  func() (func() error, error)
+}
+
+// Server owns acquired runtime resources and coordinates graceful shutdown.
+// SLOT(SLOT-TWO-PHASE-SERVER): Add real stores, adapters, and transport handlers while keeping LIFO unwind intact.
+type Server struct {
+	inputs    assemblyInputs
+	cleanups  []func() error
+	closeOnce sync.Once
+	closeErr  error
+}
+
+// NewServer executes Phase 1 (resource-free resolveInputs) followed by Phase 2 (LIFO rollback resource acquisition).
+func (cfg *Config) NewServer(ctx context.Context) (*Server, error) {
+	return NewServerWithDeps(ctx, cfg, ComponentDeps{})
+}
+
+// NewServerWithDeps constructs a Server using injectable resource constructors for deterministic rollback testing.
+func NewServerWithDeps(ctx context.Context, cfg *Config, deps ComponentDeps) (*Server, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	inputs, err := resolveInputs(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return newServer(ctx, inputs, deps)
+}
+
+func resolveInputs(cfg *Config) (assemblyInputs, error) {
+	if cfg == nil {
+		return assemblyInputs{}, errors.New("configuration is required")
+	}
+	if cfg.BindAddress == "" {
+		return assemblyInputs{}, errors.New("bindAddress is required")
+	}
+	timeout := cfg.ShutdownTimeout
+	if timeout <= 0 {
+		timeout = 15 * time.Second
+	}
+	return assemblyInputs{
+		bindAddress:     cfg.BindAddress,
+		shutdownTimeout: timeout,
+	}, nil
+}
+
+func newServer(ctx context.Context, inputs assemblyInputs, deps ComponentDeps) (_ *Server, err error) {
+	var cleanups []func() error
+	defer func() {
+		if err == nil {
+			return // Atomic ownership transfer to *Server
+		}
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			if closeErr := cleanups[i](); closeErr != nil {
+				err = errors.Join(err, fmt.Errorf("rollback: %w", closeErr))
+			}
+		}
+	}()
+
+	if deps.OpenState != nil {
+		closeState, openErr := deps.OpenState()
+		if openErr != nil {
+			return nil, fmt.Errorf("open state store: %w", openErr)
+		}
+		if closeState != nil {
+			cleanups = append(cleanups, closeState)
+		}
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if deps.InitHost != nil {
+		closeHost, hostErr := deps.InitHost()
+		if hostErr != nil {
+			return nil, fmt.Errorf("initialize runtime host: %w", hostErr)
+		}
+		if closeHost != nil {
+			cleanups = append(cleanups, closeHost)
+		}
+	}
+
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return &Server{
+		inputs:   inputs,
+		cleanups: cleanups,
+	}, nil
+}
+
+// Run executes the {{ .variant }} lifecycle and ensures Close runs on exit.
+func (s *Server) Run(ctx context.Context) (err error) {
+	defer func() {
+		err = errors.Join(err, s.Close())
+	}()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	<-ctx.Done()
+	return nil
+}
+
+// Close releases acquired resources in reverse (LIFO) order and is safe to call multiple times,
+// including on a Server that was constructed but never Run.
+func (s *Server) Close() error {
+	s.closeOnce.Do(func() {
+		var errs []error
+		for i := len(s.cleanups) - 1; i >= 0; i-- {
+			if err := s.cleanups[i](); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		s.closeErr = errors.Join(errs...)
+	})
+	return s.closeErr
+}
+{{ end -}}

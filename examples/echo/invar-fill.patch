@@ -1,0 +1,76 @@
+base-sha256 04f04b2f575f9e21abb775986a3df1edae26266fb3af44e969d3144cefccbca8 cmd/echo-once/app/options/options.go
+--- cmd/echo-once/app/options/options.go
++++ cmd/echo-once/app/options/options.go
+@@ -15 +15 @@
+-	// Add command-specific fields here.
++	Fail bool `mapstructure:"fail"`
+@@ -21,0 +22 @@
++	fs.BoolVar(&o.Fail, "fail", false, "return a task error")
+@@ -42,0 +44 @@
++		Fail: o.Fail,
+base-sha256 6eee08471c6da7bd54dc291051a767163febe8b24d98deed80776a52a0f91623 cmd/echo-service/app/options/options.go
+--- cmd/echo-service/app/options/options.go
++++ cmd/echo-service/app/options/options.go
+@@ -6,0 +7 @@
++	"net"
+@@ -50,0 +52,3 @@
++	if host, _, _ := net.SplitHostPort(o.BindAddress); host != "127.0.0.1" {
++		return errors.New("listen: use the loopback interface")
++	}
+base-sha256 71806d9c81bcf46d86f8d48aa9e7ae0c03415856bc478414f16a9ceac48f42e9 internal/echo/server.go
+--- internal/echo/server.go
++++ internal/echo/server.go
+@@ -7,0 +8,2 @@
++	"net"
++	"net/http"
+@@ -131,2 +133,27 @@
+-	<-ctx.Done()
+-	return nil
++	ln, err := net.Listen("tcp", s.inputs.bindAddress)
++	if err != nil {
++		return fmt.Errorf("listen: %w", err)
++	}
++	mux := http.NewServeMux()
++	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
++		_, _ = w.Write([]byte("ok"))
++	})
++	httpd := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
++	done := make(chan error, 1)
++	go func() { done <- httpd.Serve(ln) }()
++	fmt.Println("LISTEN", ln.Addr())
++	select {
++	case err := <-done:
++		return err
++	case <-ctx.Done():
++	}
++	stop, cancel := context.WithTimeout(context.Background(), s.inputs.shutdownTimeout)
++	defer cancel()
++	err = httpd.Shutdown(stop)
++	if err != nil {
++		err = errors.Join(err, httpd.Close())
++	}
++	if serveErr := <-done; !errors.Is(serveErr, http.ErrServerClosed) {
++		return errors.Join(err, serveErr)
++	}
++	return err
+base-sha256 d506fe39895b2e9b5a9d056845c38f25adcb18eb7f0991e153a69b5860b83f0f internal/once/server.go
+--- internal/once/server.go
++++ internal/once/server.go
+@@ -3 +3,5 @@
+-import "io"
++import (
++	"errors"
++	"fmt"
++	"io"
++)
+@@ -8 +12 @@
+-type Config struct{}
++type Config struct{ Fail bool }
+@@ -12,2 +16,5 @@
+-	// SLOT: write the result and propagate any failure.
+-	return nil
++	if cfg.Fail {
++		return errors.New("task failed")
++	}
++	_, err := fmt.Fprintln(out, "once")
++	return err
